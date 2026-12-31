@@ -1,0 +1,388 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Hardened Global Helpers ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidModuleId(moduleId) {
+      return moduleId in ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+    }
+
+    function isValidModuleStatus(status) {
+      return status in ['Not Started', 'In Progress', 'Completed'];
+    }
+
+    function isValidProjectStatus(status) {
+      return status in ['Active', 'Paused', 'Completed', 'Archived'];
+    }
+
+    function isValidModuleStatusesMap(statuses) {
+      return statuses is map &&
+        statuses.keys().hasOnly(['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12']) &&
+        statuses.size() <= 12;
+    }
+
+    function isProjectOwner(projectId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/projects/$(projectId)) &&
+        get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data) {
+      return data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid &&
+        data.agencyName is string && data.agencyName.size() <= 120 &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.defaultLocation is string && data.defaultLocation.size() <= 120 &&
+        data.defaultExportFormat in ['markdown', 'csv', 'json'] &&
+        data.sampleLoaded is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.websiteUrl is string && data.websiteUrl.size() >= 1 && data.websiteUrl.size() <= 300 &&
+        data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 140 &&
+        data.description is string && data.description.size() <= 1500 &&
+        (!('websiteInfo' in data) || (data.websiteInfo is string && data.websiteInfo.size() <= 1500)) &&
+        data.productsServices is string && data.productsServices.size() <= 1500 &&
+        data.targetAudience is string && data.targetAudience.size() <= 1000 &&
+        data.targetLocations is string && data.targetLocations.size() <= 500 &&
+        data.businessCategory is string && data.businessCategory.size() <= 120 &&
+        data.seoGoals is string && data.seoGoals.size() <= 1500 &&
+        isValidProjectStatus(data.status) &&
+        isValidModuleStatusesMap(data.moduleStatuses) &&
+        data.completedModulesCount is int && data.completedModulesCount >= 0 && data.completedModulesCount <= 12 &&
+        data.lastOpenedAt is timestamp &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEntriesList(entries) {
+      return entries is list &&
+        entries.size() <= 40 &&
+        (entries.size() == 0 || entries[0] is map);
+    }
+
+    function isValidModuleWorkspace(data, expectedProjectId, expectedModuleId) {
+      return data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.projectId is string && data.projectId == expectedProjectId &&
+        data.moduleId is string && isValidModuleId(data.moduleId) && data.moduleId == expectedModuleId &&
+        isValidModuleStatus(data.status) &&
+        data.inputs is map && data.inputs.size() <= 20 &&
+        data.taskStates is map && data.taskStates.size() <= 20 &&
+        data.workingNotes is string && data.workingNotes.size() <= 8000 &&
+        data.resultsSummary is string && data.resultsSummary.size() <= 4000 &&
+        isValidEntriesList(data.entries) &&
+        data.revisionCount is int && data.revisionCount >= 0 && data.revisionCount <= 100000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSnapshot(data, expectedProjectId, expectedModuleId) {
+      return data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.projectId is string && data.projectId == expectedProjectId &&
+        data.moduleId is string && isValidModuleId(data.moduleId) && data.moduleId == expectedModuleId &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 140 &&
+        isValidModuleStatus(data.status) &&
+        data.inputs is map && data.inputs.size() <= 20 &&
+        data.taskStates is map && data.taskStates.size() <= 20 &&
+        data.workingNotes is string && data.workingNotes.size() <= 8000 &&
+        data.resultsSummary is string && data.resultsSummary.size() <= 4000 &&
+        isValidEntriesList(data.entries) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidActivity(data) {
+      return data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.projectId is string && isValidId(data.projectId) &&
+        data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 120 &&
+        data.moduleId is string && data.moduleId.size() <= 4 &&
+        data.moduleName is string && data.moduleName.size() <= 80 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    // ---- Users (PII-isolated, owner-only) ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'agencyName', 'displayName', 'email', 'defaultLocation', 'defaultExportFormat', 'sampleLoaded', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'agencyName', 'displayName', 'email', 'defaultLocation', 'defaultExportFormat', 'sampleLoaded', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['agencyName', 'displayName', 'email', 'defaultLocation', 'defaultExportFormat', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['sampleLoaded', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    // ---- Projects ----
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(projectId) &&
+        incoming().keys().hasAll(['ownerId', 'name', 'websiteUrl', 'businessName', 'description', 'productsServices', 'targetAudience', 'targetLocations', 'businessCategory', 'seoGoals', 'status', 'moduleStatuses', 'completedModulesCount', 'lastOpenedAt', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'name', 'websiteUrl', 'businessName', 'description', 'websiteInfo', 'productsServices', 'targetAudience', 'targetLocations', 'businessCategory', 'seoGoals', 'status', 'moduleStatuses', 'completedModulesCount', 'lastOpenedAt', 'createdAt', 'updatedAt']) &&
+        isValidProject(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastOpenedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Edit Project Brief / Profile
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'websiteUrl', 'businessName', 'description', 'websiteInfo', 'productsServices', 'targetAudience', 'targetLocations', 'businessCategory', 'seoGoals', 'status', 'updatedAt']) ||
+          // Action: Sync Module Progress Status
+          (incoming().diff(existing()).affectedKeys().hasOnly(['moduleStatuses', 'completedModulesCount', 'updatedAt', 'lastOpenedAt']) && incoming().lastOpenedAt == request.time) ||
+          // Action: Sync Module Progress Status Only
+          incoming().diff(existing()).affectedKeys().hasOnly(['moduleStatuses', 'completedModulesCount', 'updatedAt']) ||
+          // Action: Touch Last Opened
+          (incoming().diff(existing()).affectedKeys().hasOnly(['lastOpenedAt', 'updatedAt']) && incoming().lastOpenedAt == request.time) ||
+          // Action: Archive / Status Change
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+
+      // ---- 12 Independent SEO Modules ----
+      match /modules/{moduleId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidModuleId(moduleId) && isProjectOwner(projectId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidModuleId(moduleId) &&
+          incoming().keys().hasAll(['ownerId', 'projectId', 'moduleId', 'status', 'inputs', 'taskStates', 'workingNotes', 'resultsSummary', 'entries', 'revisionCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'projectId', 'moduleId', 'status', 'inputs', 'taskStates', 'workingNotes', 'resultsSummary', 'entries', 'revisionCount', 'createdAt', 'updatedAt']) &&
+          isValidModuleWorkspace(incoming(), projectId, moduleId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidModuleId(moduleId) &&
+          isValidModuleWorkspace(incoming(), projectId, moduleId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().projectId == existing().projectId &&
+          incoming().moduleId == existing().moduleId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId) &&
+          (
+            // Action: Save Module Workspace
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'inputs', 'taskStates', 'workingNotes', 'resultsSummary', 'entries', 'revisionCount', 'updatedAt']) ||
+            // Action: Update Status Only
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidModuleId(moduleId) && isProjectOwner(projectId);
+
+        // ---- Immutable Saved Work / History Snapshots ----
+        match /snapshots/{snapshotId} {
+          allow get: if isSignedIn() && isValidId(projectId) && isValidModuleId(moduleId) && isValidId(snapshotId) && isProjectOwner(projectId);
+          allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+          allow create: if isVerifiedUser() &&
+            isValidId(projectId) &&
+            isValidModuleId(moduleId) &&
+            isValidId(snapshotId) &&
+            incoming().keys().hasAll(['ownerId', 'projectId', 'moduleId', 'label', 'status', 'inputs', 'taskStates', 'workingNotes', 'resultsSummary', 'entries', 'createdAt']) &&
+            incoming().keys().hasOnly(['ownerId', 'projectId', 'moduleId', 'label', 'status', 'inputs', 'taskStates', 'workingNotes', 'resultsSummary', 'entries', 'createdAt']) &&
+            isValidSnapshot(incoming(), projectId, moduleId) &&
+            incoming().createdAt == request.time &&
+            isProjectOwner(projectId);
+          allow update: if false;
+          allow delete: if isVerifiedUser() && isValidId(projectId) && isValidModuleId(moduleId) && isValidId(snapshotId) && isProjectOwner(projectId);
+        }
+      }
+
+      // ---- Persistent Automatic Workflow Execution State ----
+      match /workflow/{runId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(runId) && isProjectOwner(projectId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidId(runId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().overallStatus in ['Idle', 'Running', 'Paused', 'Completed', 'Completed With Warnings', 'Failed'] &&
+          incoming().steps is map && incoming().steps.size() <= 16 &&
+          incoming().logs is list && incoming().logs.size() <= 60 &&
+          incoming().pagesCrawled is list && incoming().pagesCrawled.size() <= 20 &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidId(runId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().projectId == existing().projectId &&
+          incoming().overallStatus in ['Idle', 'Running', 'Paused', 'Completed', 'Completed With Warnings', 'Failed'] &&
+          incoming().steps is map && incoming().steps.size() <= 16 &&
+          incoming().logs is list && incoming().logs.size() <= 60 &&
+          incoming().pagesCrawled is list && incoming().pagesCrawled.size() <= 20 &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(runId) && isProjectOwner(projectId);
+      }
+
+      // ---- Module 1: Automated Business Understanding & SEO Goal Analysis State ----
+      match /module1/{docId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(docId) && isProjectOwner(projectId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidId(docId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().overallStatus in ['Idle', 'Running', 'Completed', 'Partially Completed', 'Failed'] &&
+          incoming().steps is map && incoming().steps.size() <= 10 &&
+          incoming().crawledPages is list && incoming().crawledPages.size() <= 12 &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidId(docId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().projectId == existing().projectId &&
+          incoming().overallStatus in ['Idle', 'Running', 'Completed', 'Partially Completed', 'Failed'] &&
+          incoming().steps is map && incoming().steps.size() <= 10 &&
+          incoming().crawledPages is list && incoming().crawledPages.size() <= 12 &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(docId) && isProjectOwner(projectId);
+      }
+
+      // ---- Module 1: Immutable Saved Final Report History ----
+      match /module1_reports/{reportId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(reportId) && isProjectOwner(projectId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidId(reportId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().label is string && incoming().label.size() >= 1 && incoming().label.size() <= 160 &&
+          incoming().report is map &&
+          incoming().createdAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(reportId) && isProjectOwner(projectId);
+      }
+
+      // ---- Module 2: Automated Business Overview State ----
+      match /module2/{docId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(docId) && isProjectOwner(projectId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidId(docId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().overallStatus in ['Idle', 'Running', 'Completed', 'Partially Completed', 'Failed'] &&
+          incoming().steps is map && incoming().steps.size() <= 10 &&
+          incoming().crawledPages is list && incoming().crawledPages.size() <= 15 &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidId(docId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().projectId == existing().projectId &&
+          incoming().overallStatus in ['Idle', 'Running', 'Completed', 'Partially Completed', 'Failed'] &&
+          incoming().steps is map && incoming().steps.size() <= 10 &&
+          incoming().crawledPages is list && incoming().crawledPages.size() <= 15 &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(docId) && isProjectOwner(projectId);
+      }
+
+      // ---- Module 3: Automated Content Review & On-Page SEO Audit State ----
+      match /module3/{docId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(docId) && isProjectOwner(projectId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidId(docId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().overallStatus in ['Idle', 'Running', 'Completed', 'Partially Completed', 'Failed'] &&
+          incoming().steps is map && incoming().steps.size() <= 10 &&
+          incoming().inventory is list && incoming().inventory.size() <= 20 &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerifiedUser() &&
+          isValidId(projectId) &&
+          isValidId(docId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().projectId == existing().projectId &&
+          incoming().overallStatus in ['Idle', 'Running', 'Completed', 'Partially Completed', 'Failed'] &&
+          incoming().steps is map && incoming().steps.size() <= 10 &&
+          incoming().inventory is list && incoming().inventory.size() <= 20 &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(docId) && isProjectOwner(projectId);
+      }
+    }
+
+    // ---- Activity Log ----
+    match /activities/{activityId} {
+      allow get: if isSignedIn() && isValidId(activityId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(activityId) &&
+        incoming().keys().hasAll(['ownerId', 'projectId', 'projectName', 'moduleId', 'moduleName', 'action', 'createdAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'projectId', 'projectName', 'moduleId', 'moduleName', 'action', 'createdAt']) &&
+        isValidActivity(incoming()) &&
+        incoming().createdAt == request.time &&
+        isProjectOwner(incoming().projectId);
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(activityId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

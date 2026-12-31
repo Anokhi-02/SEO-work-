@@ -1,0 +1,335 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Agency or SEO professional workspace profile and preferences, strictly isolated to the owner.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "agencyName": {
+          "type": "string",
+          "description": "Agency or consultancy name",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address (PII, owner-only)",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "defaultLocation": {
+          "type": "string",
+          "description": "Default target market/location for new projects",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "defaultExportFormat": {
+          "type": "string",
+          "enum": ["markdown", "csv", "json"],
+          "description": "Preferred export format for module deliverables"
+        },
+        "sampleLoaded": {
+          "type": "boolean",
+          "description": "Tracks whether the user explicitly loaded the sample workspace"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last updated timestamp"
+        }
+      },
+      "required": ["userId", "agencyName", "displayName", "email", "defaultLocation", "defaultExportFormat", "sampleLoaded", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Central client SEO project shared across all 12 independent SEO modules.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "websiteUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1500
+        },
+        "websiteInfo": {
+          "type": "string",
+          "description": "Confirmed website structure and key page overview extracted during project onboarding",
+          "minLength": 0,
+          "maxLength": 1500
+        },
+        "productsServices": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1500
+        },
+        "targetAudience": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "targetLocations": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "businessCategory": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "seoGoals": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Paused", "Completed", "Archived"]
+        },
+        "moduleStatuses": {
+          "type": "object",
+          "description": "Map of module IDs '01'..'12' to completion status strings"
+        },
+        "completedModulesCount": {
+          "type": "integer",
+          "description": "Count of modules marked Completed (0-12)"
+        },
+        "lastOpenedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "websiteUrl", "businessName", "description", "productsServices", "targetAudience", "targetLocations", "businessCategory", "seoGoals", "status", "moduleStatuses", "completedModulesCount", "lastOpenedAt", "createdAt", "updatedAt"]
+    },
+    "ModuleWorkspace": {
+      "title": "ModuleWorkspace",
+      "description": "Independent working state and latest outputs for one of the 12 SEO modules attached to a client project.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "moduleId": {
+          "type": "string",
+          "enum": ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Not Started", "In Progress", "Completed"]
+        },
+        "inputs": {
+          "type": "object",
+          "description": "Module-specific structured input fields"
+        },
+        "taskStates": {
+          "type": "object",
+          "description": "Checklist completion state map keyed by task id"
+        },
+        "workingNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8000
+        },
+        "resultsSummary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "entries": {
+          "type": "array",
+          "description": "Structured research/workspace table rows (max 40 entries)"
+        },
+        "revisionCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "projectId", "moduleId", "status", "inputs", "taskStates", "workingNotes", "resultsSummary", "entries", "revisionCount", "createdAt", "updatedAt"]
+    },
+    "ModuleSnapshot": {
+      "title": "ModuleSnapshot",
+      "description": "Immutable saved snapshot of a module's work for history and revision tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "moduleId": {
+          "type": "string",
+          "enum": ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Not Started", "In Progress", "Completed"]
+        },
+        "inputs": {
+          "type": "object"
+        },
+        "taskStates": {
+          "type": "object"
+        },
+        "workingNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8000
+        },
+        "resultsSummary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "entries": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "projectId", "moduleId", "label", "status", "inputs", "taskStates", "workingNotes", "resultsSummary", "entries", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Recent workspace action log displayed on the Dashboard.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "moduleId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4
+        },
+        "moduleName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "projectId", "projectName", "moduleId", "moduleName", "action", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated workspace settings and agency profile."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Central client SEO project definitions owned by an agency user."
+    },
+    "/projects/{projectId}/modules/{moduleId}": {
+      "schema": { "$ref": "#/entities/ModuleWorkspace" },
+      "description": "Independent working state and results for one of the 12 SEO modules."
+    },
+    "/projects/{projectId}/modules/{moduleId}/snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/ModuleSnapshot" },
+      "description": "Saved work history snapshots for a single SEO module."
+    },
+    "/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Chronological log of recent project and module actions for the owner."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Meridian SEO",
+  "description": "Centralized SEO workspace platform for professionals and agencies to manage client projects across 12 structured, independent SEO modules.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
